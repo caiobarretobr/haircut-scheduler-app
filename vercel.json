@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/whatsapp/callback",
+      "destination": "/api/push/status?callback=1"
+    },
+    {
       "source": "/api/agendamentos/:id",
       "destination": "/api/agendamentos?id=:id"
     },

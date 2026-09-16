@@ -14,7 +14,7 @@ Automatizar o agendamento manual de uma barbearia pequena, com apenas 1 barbeiro
 - Backend/API: Vercel Serverless Functions
 - Banco de dados: Firebase Firestore
 - Autenticação de clientes: Firebase Authentication
-- Notificações: Web Push e CallMeBot WhatsApp
+- Notificações: Web Push e WhatsApp Cloud API da Meta
 - Hospedagem: Vercel
 
 ## Requisitos
@@ -46,6 +46,14 @@ Copie `.env.example` para `.env.local` no desenvolvimento local e configure os v
 - `BARBERGS_TIME_ZONE`: fuso horário usado para interpretar datas e horários da agenda, recomendado `America/Recife`
 - `BARBERGS_REMINDER_MINUTES_MIN`: início da janela de lembrete, recomendado `0`
 - `BARBERGS_REMINDER_MINUTES_MAX`: fim da janela de lembrete, recomendado `65`
+- `META_WHATSAPP_ACCESS_TOKEN`: token secreto da WhatsApp Cloud API
+- `META_WHATSAPP_PHONE_NUMBER_ID`: identificador do número remetente cadastrado na Meta
+- `META_WHATSAPP_VERIFY_TOKEN`: segredo usado para verificar o callback da Meta
+- `META_WHATSAPP_RECIPIENT_PHONE`: telefone do barbeiro em formato internacional, como `558193796278`
+- `META_WHATSAPP_API_VERSION`: versão da Graph API usada pelo envio, como `v23.0`
+- `META_WHATSAPP_TEMPLATE_NAME`: nome do template Utility aprovado na Meta
+- `META_WHATSAPP_TEMPLATE_LANGUAGE`: idioma do template, recomendado `pt_BR`
+- `META_WHATSAPP_TEMPLATE_PARAMETER_NAME`: nome do parâmetro nomeado do template, recomendado `a`
 
 Para gerar as chaves VAPID, rode:
 
@@ -53,13 +61,13 @@ Para gerar as chaves VAPID, rode:
 npx web-push generate-vapid-keys
 ```
 
-A integração com WhatsApp usa uma URL fixa do CallMeBot no backend:
+A integração com WhatsApp usa a WhatsApp Cloud API da Meta exclusivamente no backend. O callback público para configuração na Meta é:
 
 ```text
-https://api.callmebot.com/whatsapp.php?phone=558193796278&text=TEST&apikey=7205669
+https://barbergs.vercel.app/api/whatsapp/callback
 ```
 
-Somente o valor de `text` muda quando o sistema envia avisos de planos ou novos agendamentos.
+As notificações são enviadas como template aprovado, pois são iniciadas pelo sistema. O template configurado em `META_WHATSAPP_TEMPLATE_NAME` deve usar o formato de parâmetros nomeados e ter exatamente um parâmetro de corpo (`{{a}}`). A API envia esse parâmetro com `parameter_name` igual ao valor de `META_WHATSAPP_TEMPLATE_PARAMETER_NAME`.
 
 ## Firebase Auth
 
@@ -129,7 +137,7 @@ Endpoints atuais:
 
 A produção não depende de cron local para lembrar clientes. O workflow `.github/workflows/check-reminders.yml` chama `POST /api/reminders/check` a cada 30 minutos.
 
-O endpoint verifica agendamentos e atendimentos de planos que começam em até 65 minutos. Para cada item elegível, ele envia um lembrete ao barbeiro via CallMeBot WhatsApp e tenta enviar Web Push ao cliente quando o cliente autorizou notificações no navegador.
+O endpoint verifica agendamentos e atendimentos de planos que começam em até 65 minutos. Para cada item elegível, ele envia um lembrete ao barbeiro via WhatsApp Cloud API e tenta enviar Web Push ao cliente quando o cliente autorizou notificações no navegador.
 
 Configure estes secrets no GitHub:
 
@@ -142,7 +150,7 @@ Configure estes secrets no GitHub:
 - Escolha de serviços e planos mensais
 - Painel do barbeiro para concluir atendimentos
 - Fechamento manual de datas inteiras ou horários específicos, com reativação
-- Notificação opcional do barbeiro via CallMeBot
+- Notificação opcional do barbeiro via WhatsApp Cloud API da Meta
 - Conta do usuário com Google ou e-mail/senha para assinatura de planos mensais
 - Lista de dispositivos do barbeiro com notificações Web Push para novos agendamentos e lembretes de 1 hora
 - Relatórios mensais de atendimentos concluídos

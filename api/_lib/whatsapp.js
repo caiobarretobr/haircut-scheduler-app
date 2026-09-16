@@ -1,57 +1,81 @@
-const CALLMEBOT_BASE_URL =
-  'https://api.callmebot.com/whatsapp.php?phone=558193796278&text=';
-const CALLMEBOT_API_KEY_PARAM = '&apikey=7205669';
+const DEFAULT_META_API_VERSION = 'v23.0';
+const DEFAULT_META_TEMPLATE_LANGUAGE = 'pt_BR';
+const DEFAULT_META_TEMPLATE_PARAMETER_NAME = 'a';
 
-async function fetchWithTimeout(url, timeoutMs = 10_000) {
+function getMetaConfig() {
+  const accessToken = String(process.env.META_WHATSAPP_ACCESS_TOKEN || '').trim();
+  const phoneNumberId = String(process.env.META_WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const recipientPhone = String(process.env.META_WHATSAPP_RECIPIENT_PHONE || '')
+    .replace(/\D/g, '');
+  const apiVersion = String(
+    process.env.META_WHATSAPP_API_VERSION || DEFAULT_META_API_VERSION,
+  ).trim();
+  const templateName = String(process.env.META_WHATSAPP_TEMPLATE_NAME || '').trim();
+  const templateLanguage = String(
+    process.env.META_WHATSAPP_TEMPLATE_LANGUAGE || DEFAULT_META_TEMPLATE_LANGUAGE,
+  ).trim();
+  const templateParameterName = String(
+    process.env.META_WHATSAPP_TEMPLATE_PARAMETER_NAME || DEFAULT_META_TEMPLATE_PARAMETER_NAME,
+  ).trim();
+
+  if (
+    !accessToken ||
+    !phoneNumberId ||
+    !recipientPhone ||
+    !apiVersion ||
+    !templateName ||
+    !templateParameterName
+  ) {
+    return null;
+  }
+
+  return {
+    accessToken,
+    phoneNumberId,
+    recipientPhone,
+    apiVersion,
+    templateName,
+    templateLanguage,
+    templateParameterName,
+  };
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10_000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     return await fetch(url, {
+      ...options,
       signal: controller.signal,
-      headers: {
-        Accept: 'text/plain, */*',
-        'User-Agent': 'BarberGS-Scheduler/1.0',
-      },
     });
   } finally {
     clearTimeout(timeout);
   }
 }
 
-function assertCallMeBotResponse(responseText) {
-  const normalized = responseText.toLowerCase();
-
-  if (
-    normalized.includes('error') ||
-    normalized.includes('not authorized') ||
-    normalized.includes('invalid') ||
-    normalized.includes('apikey')
-  ) {
-    throw new Error(`CallMeBot recusou o envio: ${responseText}`);
-  }
-}
-
 export function getWhatsAppEnvironmentStatus() {
+  const configured = Boolean(getMetaConfig());
+
   return {
-    callMeBotConfigured: true,
-    mode: 'fixed-callmebot-url',
+    configured,
+    provider: 'meta',
+    mode: 'whatsapp-cloud-api-template',
+    templateConfigured: configured,
   };
 }
 
-function buildCallMeBotUrl(text) {
-  return `${CALLMEBOT_BASE_URL}${encodeURIComponent(text)}${CALLMEBOT_API_KEY_PARAM}`;
+function buildMetaUrl(config) {
+  return `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/messages`;
 }
 
 function buildAppointmentMessage(appointment = {}) {
   return [
     'Novo agendamento confirmado!',
     `Nome: ${appointment.nome || '-'}`,
-    `Telefone: ${appointment.telefone || '-'}`,
     `Serviço: ${appointment.servico || appointment.plano || '-'}`,
-    appointment.data && appointment.horario
-      ? `Data: ${appointment.data} às ${appointment.horario}`
-      : '',
+    `Data: ${appointment.data || '-'}`,
+    `Horário: ${appointment.horario || '-'}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -83,46 +107,79 @@ function buildReminderMessage(schedule = {}) {
   ].filter(Boolean).join('\n');
 }
 
-export async function sendBarberWhatsAppNotification(appointment = {}) {
-  const response = await fetchWithTimeout(buildCallMeBotUrl(buildAppointmentMessage(appointment)));
-  const responseText = await response.text().catch(() => '');
+async function sendTemplateMessage(text) {
+  const config = getMetaConfig();
+
+  if (!config) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: 'not-configured',
+      provider: 'meta',
+    };
+  }
+
+  const response = await fetchWithTimeout(buildMetaUrl(config), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${config.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: config.recipientPhone,
+      type: 'template',
+      template: {
+        name: config.templateName,
+        language: {
+          code: config.templateLanguage,
+        },
+        components: [
+          {
+            type: 'body',
+            parameters: [{
+              type: 'text',
+              parameter_name: config.templateParameterName,
+              text,
+            }],
+          },
+        ],
+      },
+    }),
+  });
+  const responseData = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    const providerCode = responseData.error?.code ? ` Código ${responseData.error.code}.` : '';
     throw new Error(
-      `Nao foi possivel enviar a notificacao do WhatsApp. HTTP ${response.status}: ${responseText}`,
+      `Nao foi possivel enviar a notificacao do WhatsApp. HTTP ${response.status}.${providerCode}`,
     );
   }
 
-  assertCallMeBotResponse(responseText);
-
   return {
     sent: true,
-    provider: 'callmebot',
-    mode: 'fixed-callmebot-url-appointment',
+    provider: 'meta',
+    mode: 'whatsapp-cloud-api-template',
     httpStatus: response.status,
-    response: responseText.slice(0, 240),
+    messageId: responseData.messages?.[0]?.id || '',
   };
 }
 
+export function isWhatsAppCallbackVerificationValid(receivedToken = '') {
+  const expectedToken = String(process.env.META_WHATSAPP_VERIFY_TOKEN || '').trim();
+  const received = String(receivedToken).trim();
+
+  return Boolean(expectedToken && received && expectedToken === received);
+}
+
+export async function sendBarberWhatsAppNotification(appointment = {}) {
+  return sendTemplateMessage(buildAppointmentMessage(appointment));
+}
+
 export async function sendBarberReminderWhatsAppNotification(schedule = {}) {
-  const response = await fetchWithTimeout(buildCallMeBotUrl(buildReminderMessage(schedule)));
-  const responseText = await response.text().catch(() => '');
-
-  if (!response.ok) {
-    throw new Error(
-      `Nao foi possivel enviar o lembrete do WhatsApp. HTTP ${response.status}: ${responseText}`,
-    );
-  }
-
-  assertCallMeBotResponse(responseText);
-
-  return {
-    sent: true,
-    provider: 'callmebot',
-    mode: 'fixed-callmebot-url-reminder',
-    httpStatus: response.status,
-    response: responseText.slice(0, 240),
-  };
+  return sendTemplateMessage(buildReminderMessage(schedule));
 }
 
 export async function sendPlanDatesWhatsAppNotification({ name, plan, dates = [] }) {
@@ -136,30 +193,11 @@ export async function sendPlanDatesWhatsAppNotification({ name, plan, dates = []
     };
   }
 
-  const response = await fetchWithTimeout(
-    buildCallMeBotUrl(
-      buildPlanDatesMessage({
-        name,
-        plan,
-        dates: confirmedDates,
-      }),
-    ),
+  return sendTemplateMessage(
+    buildPlanDatesMessage({
+      name,
+      plan,
+      dates: confirmedDates,
+    }),
   );
-  const responseText = await response.text().catch(() => '');
-
-  if (!response.ok) {
-    throw new Error(
-      `Nao foi possivel enviar a notificacao do WhatsApp. HTTP ${response.status}: ${responseText}`,
-    );
-  }
-
-  assertCallMeBotResponse(responseText);
-
-  return {
-    sent: true,
-    provider: 'callmebot',
-    mode: 'fixed-callmebot-url-plan-dates',
-    httpStatus: response.status,
-    response: responseText.slice(0, 240),
-  };
 }

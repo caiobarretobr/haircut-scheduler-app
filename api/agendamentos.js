@@ -58,7 +58,13 @@ async function listAdminAppointments(request, response) {
 
 async function createClientAppointment(request, response) {
   try {
-    const validationError = validateAppointmentPayload(request.body);
+    const body = request.body || {};
+    const horario = String(body.horario ?? body.startTime ?? '').trim();
+    const appointmentPayload = {
+      ...body,
+      horario,
+    };
+    const validationError = validateAppointmentPayload(appointmentPayload);
 
     if (validationError) {
       return sendJson(response, 400, {
@@ -70,16 +76,16 @@ async function createClientAppointment(request, response) {
     const blockedPeriods = await listBlockedPeriods();
     const hasConflict = appointments.some(
       (item) =>
-        item.data === request.body.data &&
-        item.horario === request.body.horario,
+        item.data === appointmentPayload.data &&
+        item.horario === horario,
     );
     const hasBlockedDate = blockedPeriods.some(
-      (item) => item.date === request.body.data && !item.time,
+      (item) => item.date === appointmentPayload.data && !item.time,
     );
     const hasBlockedTime = blockedPeriods.some(
       (item) =>
-        item.date === request.body.data &&
-        item.time === request.body.horario,
+        item.date === appointmentPayload.data &&
+        item.time === horario,
     );
 
     if (hasConflict) {
@@ -94,14 +100,14 @@ async function createClientAppointment(request, response) {
       });
     }
 
-    const service = SERVICES[request.body.servico];
+    const service = SERVICES[appointmentPayload.servico];
     const payload = {
-      nome: String(request.body.nome || '').trim(),
-      telefone: normalizePhone(String(request.body.telefone || '')),
+      nome: String(appointmentPayload.nome || '').trim(),
+      telefone: normalizePhone(String(appointmentPayload.telefone || '')),
       servico: service.id,
-      data: String(request.body.data || '').trim(),
-      horario: String(request.body.horario || '').trim(),
-      observacao: String(request.body.observacao || '').trim(),
+      data: String(appointmentPayload.data || '').trim(),
+      horario,
+      observacao: String(appointmentPayload.observacao || '').trim(),
       preco: service.preco,
       criadoEm: new Date().toISOString(),
     };

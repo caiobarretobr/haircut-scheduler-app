@@ -75,7 +75,7 @@ export function validateAppointmentPayload(payload) {
   const telefone = String(payload?.telefone || '').trim();
   const servico = String(payload?.servico || '').trim();
   const data = String(payload?.data || '').trim();
-  const horario = String(payload?.horario || '').trim();
+  const horario = String(payload?.horario ?? payload?.startTime ?? '').trim();
   const observacao = String(payload?.observacao || '').trim();
 
   if (nome.length < 3) {
