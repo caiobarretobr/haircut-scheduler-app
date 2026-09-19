@@ -7,6 +7,6 @@ dist
 .env.local
 .env.*.local
 .env.example
-
+.env.testebarba
 *-firebase-adminsdk-*.json
 .env*

@@ -26,6 +26,10 @@ async function notifyBarber(appointment) {
       console.warn('Notificacao de WhatsApp ignorada: provedor nao configurado.');
     }
 
+    if (delivery.failed?.length) {
+      console.warn('Algumas notificacoes de WhatsApp falharam:', delivery.failed);
+    }
+
     return delivery;
   } catch (error) {
     console.error('Falha ao enviar notificacao de WhatsApp:', error);

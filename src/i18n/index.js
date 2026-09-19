@@ -71,7 +71,7 @@ const resources = {
       bookingConfirmTitle: 'Confirmar dados do atendimento',
       bookingSuccessTitle: 'Agendamento confirmado',
       bookingSuccessMessage:
-        'Seu horário foi reservado com sucesso. Se precisar alterar, fale diretamente com a barbearia.',
+        'Seu agendamento foi confirmado e o barbeiro já foi notificado!',
       bookingErrorFallback:
         'Não foi possível concluir o agendamento agora. Tente novamente em instantes.',
       bookingAvailabilityError:

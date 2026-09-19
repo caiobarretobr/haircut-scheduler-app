@@ -94,10 +94,15 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmType, setConfirmType] = useState('services');
   const [successMessage, setSuccessMessage] = useState('');
+  const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [reminderMessage, setReminderMessage] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const shouldShowServiceSelection = !serviceForm.servico;
+  const shouldShowDateSelection = Boolean(serviceForm.servico) && !serviceForm.data;
+  const shouldShowTimeSelection = Boolean(serviceForm.data) && !serviceForm.horario;
+  const shouldShowConfirmation = Boolean(serviceForm.horario);
   const slots = availability.slotsByDate?.[serviceForm.data] || [];
   const isPlanLocked = activeTab === 'plans' && !account?.isAuthenticated;
   const planClientName = planForm.nome || account?.profile?.fullName || '';
@@ -164,6 +169,16 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
       atendimentos: '',
     }));
     setSubmitError('');
+  }
+
+  function resetBookingFlow() {
+    setServiceForm(initialServiceForm);
+    setErrors({});
+    setSubmitError('');
+    setDialogOpen(false);
+    setSuccessMessage('');
+    setSuccessDialogOpen(false);
+    setReminderMessage('');
   }
 
   function validateServiceForm() {
@@ -337,6 +352,7 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
           setReminderMessage('');
         }
         setSuccessMessage(t('bookingSuccessMessage'));
+        setSuccessDialogOpen(true);
         setServiceForm(initialServiceForm);
         await onSuccess();
       }
@@ -374,13 +390,6 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
           <Tab value="services" label="Serviços e Combos" />
           <Tab value="plans" label="Planos" />
         </Tabs>
-
-        {successMessage ? (
-          <Alert onClose={() => setSuccessMessage('')} severity="success">
-            <Typography fontWeight={700}>{t('bookingSuccessTitle')}</Typography>
-            <Typography variant="body2">{successMessage}</Typography>
-          </Alert>
-        ) : null}
 
         {reminderMessage ? (
           <Alert onClose={() => setReminderMessage('')} severity="info">
@@ -435,76 +444,82 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
               </Grid>
             </Grid>
 
-            <Stack spacing={1.2}>
-              <Typography fontWeight={800}>Serviços e combos</Typography>
-              <Grid container spacing={1.2}>
-                {BOOKING_SERVICES.map((service) => {
-                  const selected = serviceForm.servico === service.id;
+            {shouldShowServiceSelection ? (
+              <Stack spacing={1.2}>
+                <Typography fontWeight={800}>Serviços e combos</Typography>
+                <Grid container spacing={1.2}>
+                  {BOOKING_SERVICES.map((service) => {
+                    const selected = serviceForm.servico === service.id;
 
-                  return (
-                    <Grid key={service.id} size={{ xs: 12, sm: 6, md: 4 }}>
-                      <Card
-                        onClick={() => updateServiceField('servico', service.id)}
-                        sx={{
-                          cursor: 'pointer',
-                          height: '100%',
-                          border: selected ? '2px solid' : '1px solid',
-                          borderColor: selected ? 'primary.main' : 'rgba(17, 17, 17, 0.12)',
-                          transform: selected ? 'translateY(-2px)' : 'none',
-                          transition: 'transform 160ms ease, border-color 160ms ease',
-                        }}
-                      >
-                        <CardContent>
-                          <Stack spacing={1}>
-                            <Stack direction="row" justifyContent="space-between" gap={1}>
-                              <Typography fontWeight={800}>{service.name}</Typography>
-                              <ContentCutRoundedIcon color={selected ? 'primary' : 'action'} />
-                            </Stack>
-                            <Typography variant="body2" color="text.secondary">
-                              {service.description}
-                            </Typography>
-                            <Divider />
-                            <Stack direction="row" justifyContent="space-between">
-                              <Typography variant="body2" color="text.secondary">Valor</Typography>
-                              <Typography fontWeight={800} color="primary.main">
-                                {currency(service.price)}
+                    return (
+                      <Grid key={service.id} size={{ xs: 12, sm: 6, md: 4 }}>
+                        <Card
+                          onClick={() => updateServiceField('servico', service.id)}
+                          sx={{
+                            cursor: 'pointer',
+                            height: '100%',
+                            border: selected ? '2px solid' : '1px solid',
+                            borderColor: selected ? 'primary.main' : 'rgba(17, 17, 17, 0.12)',
+                            transform: selected ? 'translateY(-2px)' : 'none',
+                            transition: 'transform 160ms ease, border-color 160ms ease',
+                          }}
+                        >
+                          <CardContent>
+                            <Stack spacing={1}>
+                              <Stack direction="row" justifyContent="space-between" gap={1}>
+                                <Typography fontWeight={800}>{service.name}</Typography>
+                                <ContentCutRoundedIcon color={selected ? 'primary' : 'action'} />
+                              </Stack>
+                              <Typography variant="body2" color="text.secondary">
+                                {service.description}
                               </Typography>
+                              <Divider />
+                              <Stack direction="row" justifyContent="space-between">
+                                <Typography variant="body2" color="text.secondary">Valor</Typography>
+                                <Typography fontWeight={800} color="primary.main">
+                                  {currency(service.price)}
+                                </Typography>
+                              </Stack>
+                              <Stack direction="row" justifyContent="space-between">
+                                <Typography variant="body2" color="text.secondary">Duração</Typography>
+                                <Typography fontWeight={700}>
+                                  {durationText(service)}
+                                </Typography>
+                              </Stack>
                             </Stack>
-                            <Stack direction="row" justifyContent="space-between">
-                              <Typography variant="body2" color="text.secondary">Duração</Typography>
-                              <Typography fontWeight={700}>
-                                {durationText(service)}
-                              </Typography>
-                            </Stack>
-                          </Stack>
-                        </CardContent>
-                      </Card>
-                    </Grid>
-                  );
-                })}
-              </Grid>
-              {errors.servico ? <Alert severity="error">{errors.servico}</Alert> : null}
-            </Stack>
+                          </CardContent>
+                        </Card>
+                      </Grid>
+                    );
+                  })}
+                </Grid>
+                {errors.servico ? <Alert severity="error">{errors.servico}</Alert> : null}
+              </Stack>
+            ) : null}
 
-            <Stack spacing={1.2}>
-              <Typography fontWeight={800}>{t('dateSectionTitle')}</Typography>
-              <DateSelector
-                dates={availability.dates}
-                selectedDate={serviceForm.data}
-                onSelect={(date) => updateServiceField('data', date)}
-              />
-              {errors.data ? <Alert severity="error">{errors.data}</Alert> : null}
-            </Stack>
+            {shouldShowDateSelection ? (
+              <Stack spacing={1.2}>
+                <Typography fontWeight={800}>{t('dateSectionTitle')}</Typography>
+                <DateSelector
+                  dates={availability.dates}
+                  selectedDate={serviceForm.data}
+                  onSelect={(date) => updateServiceField('data', date)}
+                />
+                {errors.data ? <Alert severity="error">{errors.data}</Alert> : null}
+              </Stack>
+            ) : null}
 
-            <Stack spacing={1.2}>
-              <Typography fontWeight={800}>{t('timeSectionTitle')}</Typography>
-              <TimeSelector
-                slots={slots}
-                selectedTime={serviceForm.horario}
-                onSelect={(time) => updateServiceField('horario', time)}
-              />
-              {errors.horario ? <Alert severity="error">{errors.horario}</Alert> : null}
-            </Stack>
+            {shouldShowTimeSelection ? (
+              <Stack spacing={1.2}>
+                <Typography fontWeight={800}>{t('timeSectionTitle')}</Typography>
+                <TimeSelector
+                  slots={slots}
+                  selectedTime={serviceForm.horario}
+                  onSelect={(time) => updateServiceField('horario', time)}
+                />
+                {errors.horario ? <Alert severity="error">{errors.horario}</Alert> : null}
+              </Stack>
+            ) : null}
 
             <TextField
               fullWidth
@@ -518,18 +533,20 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
 
             {submitError ? <Alert severity="error">{submitError}</Alert> : null}
 
-            <Box className="mobile-submit-bar">
-              <Button
-                fullWidth
-                size="large"
-                variant="contained"
-                onClick={() => openConfirmation('services')}
-                disabled={availability.loading || submitting}
-                startIcon={<CalendarMonthRoundedIcon />}
-              >
-                {submitting ? t('bookingSubmitting') : t('bookingSubmit')}
-              </Button>
-            </Box>
+            {shouldShowConfirmation ? (
+              <Box className="mobile-submit-bar">
+                <Button
+                  fullWidth
+                  size="large"
+                  variant="contained"
+                  onClick={() => openConfirmation('services')}
+                  disabled={availability.loading || submitting}
+                  startIcon={<CalendarMonthRoundedIcon />}
+                >
+                  {submitting ? t('bookingSubmitting') : t('bookingSubmit')}
+                </Button>
+              </Box>
+            ) : null}
           </Stack>
         ) : (
           <Stack spacing={2.2}>
@@ -819,6 +836,38 @@ function BookingForm({ availability, initialTab = 'services', account, onOpenAcc
             {submitting ? t('bookingSubmitting') : t('confirmButton')}
           </Button>
         </DialogActions>
+      </Dialog>
+
+      <Dialog
+        fullScreen={fullScreenDialog}
+        fullWidth
+        maxWidth="xs"
+        open={successDialogOpen}
+        onClose={() => {
+          setSuccessDialogOpen(false);
+          resetBookingFlow();
+        }}
+      >
+        <DialogTitle sx={{ pr: 6 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+            <Typography fontWeight={800}>{t('bookingSuccessTitle')}</Typography>
+            <Button
+              aria-label={t('closeButton')}
+              onClick={() => {
+                setSuccessDialogOpen(false);
+                resetBookingFlow();
+              }}
+              sx={{ minWidth: 0, p: 0.75 }}
+            >
+              {t('closeButton')}
+            </Button>
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Typography align="center" fontWeight={700} sx={{ py: 1 }}>
+            {successMessage || t('bookingSuccessMessage')}
+          </Typography>
+        </DialogContent>
       </Dialog>
     </Paper>
   );
